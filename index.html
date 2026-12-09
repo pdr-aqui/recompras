@@ -469,7 +469,7 @@ body.online [onclick="limpa()"]{display:none!important}
         <div class="card" id="dbcard"></div>
         <div class="card"><div class="ch"><div><h3>Fontes conectadas</h3><p>Só as linhas das unidades de recompra são guardadas no painel.</p></div>
           <div class="act"><button class="btn sec sm" id="bsv" onclick="atualizaSV(true)"><span data-i="refresh"></span>Atualizar planilha atual + histórico</button><button class="btn ghost sm" onclick="limpa()">Voltar à fotografia do build</button></div></div>
-          <div class="cb"><div class="drop" id="drop" role="button" tabindex="0" style="margin:0 0 4px"><div class="di" data-i="upload"></div><b>Arraste o 118, o movfin ou os relatórios de SLA (.xlsx)</b> ou clique para escolher<small>O arquivo é lido neste navegador e só as linhas das recompras são guardadas (no banco, quando conectado). O tipo é reconhecido pelo cabeçalho.</small><input type="file" id="file" accept=".xlsx,.xls" multiple hidden></div>
+          <div class="cb"><div class="drop" id="drop" role="button" tabindex="0" style="margin:0 0 4px"><div class="di" data-i="upload"></div><b>Arraste os relatórios de SLA ou a previsão de liberação (.xlsx)</b><small style="display:block">O 118 e o movfin vêm da <a href="https://pdr-aqui.github.io/base-central/" target="_blank" rel="noopener">Base Central</a>.</small> ou clique para escolher<small>O arquivo é lido neste navegador e só as linhas das recompras são guardadas (no banco, quando conectado). O tipo é reconhecido pelo cabeçalho.</small><input type="file" id="file" accept=".xlsx,.xls" multiple hidden></div>
             <div class="dst" id="dst" style="margin-bottom:12px"></div>
             <div class="srcs" id="srcs" style="margin-top:14px"></div>
           </div></div>
@@ -538,6 +538,17 @@ function iso(x){if(x==null||x==='')return '';if(x instanceof Date){if(isNaN(x)||
   const s=String(x).trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return +m[3]<2000?'':`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +m[1]<2000?'':`${m[1]}-${m[2]}-${m[3]}`;return ''}
 const mesDe=d=>d?d.slice(0,7):'';
+/* linhas do 118 e do movfin -> campos do painel (as mesmas regras servem ao arquivo e à Base Central) */
+const map118=x=>({k:ek(x.Empreendimento)+nk(x.Unid),cli:String(x.Cliente||''),dv:iso(x.Data_Ven),st:String(x.StatusVenda||''),fn:String(x.Finalidade||''),tv:String(x.TipoVenda||''),av:String(x.VendaAVista||''),vgv:num(x.VlrVenda),ent:num(x.Entrada),entr:num(x.EntradaRecebida),fin:num(x.VlrFinanciamento),crm:String(x.Obra_Ven||'')+String(x.Num_Ven||'')});
+const mapMov=x=>({k:ek(x.Empreendimento)+nk(x.Unidade),crm:String(x.Numero_Contrato_CRM||''),nome:String(x.Nome||''),fase:String(x.Fase||''),stt:String(x.Status||''),ret:iso(x.DataRetirada),fin:num(x.ValorFinanciamento),dvn:iso(x.DataVendaNova),dstat:dth(x.DataStatus),dmin:iso(x.DataMinuta),dass:iso(x.DataAssinatura),dreg:iso(x.DataEntregueRegistro)});
+/* Base Central (09/12/2026): o 118 e o movfin ativos, só as linhas das unidades de recompra (ordem igual a public.rec_bc) */
+const BC_URL='https://pdr-aqui.github.io/base-central/';
+const BC118=['Empreendimento','Unid','Cliente','Data_Ven','StatusVenda','Finalidade','TipoVenda','VendaAVista','VlrVenda','Entrada','EntradaRecebida','VlrFinanciamento','Obra_Ven','Num_Ven'];
+const BCMOV=['Empreendimento','Unidade','Numero_Contrato_CRM','Nome','Fase','Status','DataRetirada','ValorFinanciamento','DataVendaNova','DataStatus','DataMinuta','DataAssinatura','DataEntregueRegistro'];
+async function leBC(){const K=keys();const r=await rpc('rec_bc',{p_keys:[...K]});
+  const obj=(cols,a)=>Object.fromEntries(cols.map((c,i)=>[c,a[i]??'']));
+  const vira=(f,cols,mapa)=>f?{rows:f.rows.map(a=>mapa(obj(cols,a))).filter(x=>K.has(x.k)),em:f.em,origem:`Base Central · ${f.arquivo||''} (carga ${f.carga})`}:null;
+  const t=vira(r.t118,BC118,map118),m=vira(r.mov,BCMOV,mapMov);if(t)SRC.t118=t;if(m)SRC.mov=m;return {t118:!!t,mov:!!m}}
 function dth(x){if(x==null||x==='')return '';if(x instanceof Date){if(isNaN(x)||x.getFullYear()<2000)return '';const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`}
   if(typeof x==='number'){return dth(new Date(Math.round((x-25569)*864e5)+new Date().getTimezoneOffset()*6e4))}
   const s=String(x).trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);if(m)return +m[1]<2000?'':`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
@@ -596,7 +607,8 @@ function aplicaBanco(d){DBI=d;
   for(const k of FONTES_DB){const f=d.fontes[k];if(!f||!f.dados)continue;const v={...f.dados,origem:'banco · '+(f.por||'')+' · '+f.em};if(k==='sug'||k==='est')SNAP[k]=v;else SRC[k]=v}
   const vazio=!Object.keys(d.fontes||{}).length&&!(d.ajustes||[]).length;if(vazio)return;   // banco ainda sem carga: segue com a fotografia
   SNAP.aj=(d.ajustes||[]).map(a=>({ch:a.ch,campo:a.campo,valor:a.valor,obs:a.obs,por:a.por,em:a.em}));AJL=[]}
-async function lerBanco(){aplicaBanco(await rpc('rec_ler'));try{const c=await rpc('rec_config');if(c.url_atual)URL_ATUAL=c.url_atual;if(c.url_hist)URL_HIST=c.url_hist}catch(e){}}
+async function lerBanco(){aplicaBanco(await rpc('rec_ler'));
+  try{await leBC()}catch(e){toast('<b>Não foi possível ler o 118 e o movfin da Base Central</b>'+esc(msgErro(e))+(SRC.t118.rows.length?' Mostrando a última cópia guardada no painel.':''),'err',9000)}try{const c=await rpc('rec_config');if(c.url_atual)URL_ATUAL=c.url_atual;if(c.url_hist)URL_HIST=c.url_hist}catch(e){}}
 const msgErro=e=>/sem_login_supabase/.test(e.message)?'Esse e-mail ainda não tem login no Supabase. Crie em Authentication → Users → Add user.':/nao_pode_rebaixar/.test(e.message)?'Você não pode tirar o seu próprio acesso de admin.':/sem_permissao/.test(e.message)?'Seu login não tem acesso ao painel de recompras.':/somente_leitura/.test(e.message)?'Seu acesso é só de leitura.':/Invalid login|invalid_grant/i.test(e.message)?'E-mail ou senha incorretos.':/Failed to fetch|NetworkError/i.test(e.message)?'Sem conexão com o banco.':e.message;
 async function entraBanco(){const em=$('#dbe').value.trim(),se=$('#dbs').value;if(!em||!se){toast('<b>Informe e-mail e senha</b>','info');return}
   $('#dbgo').disabled=true;try{await sbEntrar(em,se);await lerBanco();tudo();toast('<b>Conectado ao banco</b>As bases e os ajustes agora vêm do Supabase.')}
@@ -621,7 +633,7 @@ async function gravaFonte(k,v){if(!SES)return;try{const d=k==='sug'||k==='est'?{
     if(DBI)DBI.fontes[k]={dados:d,origem:v.origem,em:agoraBR(),por:SES.email}}
   catch(e){toast('<b>Base não foi gravada no banco</b>'+esc(NOMES[k]?NOMES[k][0]:k)+' · '+esc(msgErro(e)),'err')}}
 async function enviaTudoBanco(){if(!SES)return;if(!confirm('Gravar no banco todas as bases que estão no painel agora? Elas substituem as que estão lá.'))return;
-  sync(true,'gravando no banco…');let n=0;for(const k of FONTES_DB){const v=k==='sug'||k==='est'?SNAP[k]:SRC[k];if(!v)continue;await gravaFonte(k,{...v,origem:v.origem||'fotografia do build'});n++}
+  sync(true,'gravando no banco…');let n=0;for(const k of FONTES_DB){const v=k==='sug'||k==='est'?SNAP[k]:SRC[k];if(!v||(v.origem||'').startsWith('Base Central'))continue;await gravaFonte(k,{...v,origem:v.origem||'fotografia do build'});n++}
   const loc=(SNAP.aj||[]).concat(AJL);const ja=new Set(((DBI&&DBI.ajustes)||[]).map(a=>nk(a.ch)+'|'+a.campo));
   for(const a of loc)if(!ja.has(nk(a.ch)+'|'+a.campo))await rpc('rec_ajuste_salvar',{p_ch:a.ch,p_campo:a.campo,p_valor:a.valor,p_obs:a.obs||''});
   await lerBanco();tudo();toast(`<b>Bases gravadas no banco</b>${n} bases e ${SNAP.aj.length} ajustes manuais.`)}
@@ -685,8 +697,10 @@ async function leXlsx(file){
   sync(true,'lendo '+file.name+'…');dropState('busy',`Lendo <b>${esc(file.name)}</b> · ${(file.size/1048576).toLocaleString('pt-BR',{maximumFractionDigits:1})} MB`);await new Promise(r=>setTimeout(r,60));
   try{const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true,dense:true});let feito=false;const K=keys();
     for(const sn of wb.SheetNames){const ws=wb.Sheets[sn];const rows=XLSX.utils.sheet_to_json(ws,{defval:''});if(!rows.length)continue;const H=Object.keys(rows[0]);
+      if(ONLINE&&((H.includes('Obra_Ven')&&H.includes('Num_Ven'))||(H.includes('Numero_Contrato_CRM')&&H.includes('DataRetirada')))){
+        toast(`<b>O 118 e o movfin agora vêm da Base Central</b>Publique o arquivo lá (<a href="${BC_URL}#/carga" target="_blank" rel="noopener">abrir a Base Central</a>) e recarregue este painel.`,'info',9000);dropState('','');feito=true;break}
       if(H.includes('Obra_Ven')&&H.includes('Num_Ven')){
-        const out=rows.map(x=>({k:ek(x.Empreendimento)+nk(x.Unid),cli:String(x.Cliente||''),dv:iso(x.Data_Ven),st:String(x.StatusVenda||''),fn:String(x.Finalidade||''),tv:String(x.TipoVenda||''),av:String(x.VendaAVista||''),vgv:num(x.VlrVenda),ent:num(x.Entrada),entr:num(x.EntradaRecebida),fin:num(x.VlrFinanciamento),crm:String(x.Obra_Ven||'')+String(x.Num_Ven||'')})).filter(x=>K.has(x.k));
+        const out=rows.map(map118).filter(x=>K.has(x.k));
         SRC.t118={rows:out,em:agoraBR(),origem:'upload: '+file.name};await IDB.set('t118',SRC.t118);gravaFonte('t118',SRC.t118);toast(`<b>118 atualizado</b>${n0(rows.length)} linhas lidas, ${n0(out.length)} das unidades de recompra.`);dropState('ok',`<b>118</b> atualizado com ${esc(file.name)} · ${n0(out.length)} linhas das unidades`);feito=true;break}
       const HN=H.map(h=>nk(h));
       const cpv=H.find(h=>nk(h).startsWith('PREVISAODELIBERA')),cun=H.find(h=>nk(h)==='UNIDADE');
@@ -696,7 +710,7 @@ async function leXlsx(file){
         const fz=HN.includes('ENTREVISTA'),kk=fz?'slaf':'slas';const out=slaRows(rows,H).filter(x=>K.has(x.k));
         SRC[kk]={rows:out,em:agoraBR(),origem:'upload: '+file.name};await IDB.set(kk,SRC[kk]);gravaFonte(kk,SRC[kk]);toast(`<b>SLA ${fz?'fases':'sínteses'} atualizado</b>${n0(rows.length)} processos lidos, ${n0(out.length)} das unidades de recompra.`);dropState('ok',`<b>SLA ${fz?'fases':'sínteses'}</b> atualizado com ${esc(file.name)} · ${n0(out.length)} processos das unidades`);feito=true;break}
       if(H.includes('Numero_Contrato_CRM')&&H.includes('DataRetirada')){
-        const out=rows.map(x=>({k:ek(x.Empreendimento)+nk(x.Unidade),crm:String(x.Numero_Contrato_CRM||''),nome:String(x.Nome||''),fase:String(x.Fase||''),stt:String(x.Status||''),ret:iso(x.DataRetirada),fin:num(x.ValorFinanciamento),dvn:iso(x.DataVendaNova),dstat:dth(x.DataStatus),dmin:iso(x.DataMinuta),dass:iso(x.DataAssinatura),dreg:iso(x.DataEntregueRegistro)})).filter(x=>K.has(x.k));
+        const out=rows.map(mapMov).filter(x=>K.has(x.k));
         SRC.mov={rows:out,em:agoraBR(),origem:'upload: '+file.name};await IDB.set('mov',SRC.mov);gravaFonte('mov',SRC.mov);toast(`<b>Movfin atualizado</b>${n0(rows.length)} linhas lidas, ${n0(out.length)} das unidades de recompra.`);dropState('ok',`<b>Movfin</b> atualizado com ${esc(file.name)} · ${n0(out.length)} linhas das unidades`);feito=true;break}}
     if(!feito){toast('<b>'+esc(file.name)+'</b>não parece ser o 118, o movfin nem um relatório de SLA (cabeçalho não reconhecido).','err',7000);dropState('err','Arquivo não reconhecido: '+esc(file.name))}}
   catch(e){toast('<b>Erro ao ler '+esc(file.name)+'</b>'+esc(e.message),'err',7000);dropState('err','Erro ao ler '+esc(file.name))}
@@ -918,7 +932,7 @@ function rRet(){
     g2.map(([k,a])=>`<tr class="hov" data-k="${k}"><td class="l">${fmtM(k)}${a.some(u=>u.atrasada)?` <span class="badge b-at">${a.filter(u=>u.atrasada).length} já passaram</span>`:''}</td><td>${a.length}</td><td>${pct(a.length,ag.length)}</td><td>${n0(a.reduce((s,u)=>s+u.fin,0))}</td><td class="l">${[...new Set(a.map(u=>fmtM(u.mrec)))].join(', ')}</td></tr>`).join('')+'</tbody>';
   $('#retmes').querySelectorAll('tr[data-k]').forEach(tr=>tr.onclick=()=>lista('Projeção em '+fmtM(tr.dataset.k),ag.filter(u=>(u.proj?mesDe(u.proj):'')===tr.dataset.k)));
   $('#retlist').innerHTML=UHEAD('Por que atrasou').replace('<th>Por que atrasou</th>','<th class="l">Por que atrasou</th>')+`<tbody>${ag.slice().sort((a,b)=>(b.diasAtraso||-1)-(a.diasAtraso||-1)||(a.dv<b.dv?-1:1)).map(u=>linha(u,null,u.atrasada?`+${u.diasAtraso} d · ${u.motivo}`:(u.parado?`no prazo · parado em ${u.parado} há ${Math.round(u.parDias)} d`:'no prazo'))).join('')}</tbody>`;}
-const origemTag=k=>SRC[k].origem.startsWith('banco')?['live','banco']:SRC[k].origem.startsWith('upload')?['up','enviado']:SRC[k].origem.startsWith('CSV')?['live','ao vivo']:['','fotografia'];
+const origemTag=k=>SRC[k].origem.startsWith('Base Central')?['live','Base Central']:SRC[k].origem.startsWith('banco')?['live','banco']:SRC[k].origem.startsWith('upload')?['up','enviado']:SRC[k].origem.startsWith('CSV')?['live','ao vivo']:['','fotografia'];
 function regrasTxt(){return [
   'Universo: só as unidades da aba <b>BASE GERAL RECOMPRAS</b> ('+U.length+'). Chave = empreendimento + unidade, sem acento.',
   '<b>Venda nova</b> = venda ativa no <b>118</b> (Normal ou Quitado, finalidade Venda aprovada / Recompra / Repasse futuro / Transferência assistida / Processo retomada) de um cliente diferente do cliente antigo; a mais recente. Tipo: VendaAVista = SIM <b>ou entrada recebida = valor da venda</b> → À VISTA; TipoVenda DIRETO → DIRETO; senão CEF.',
@@ -930,7 +944,7 @@ function regrasTxt(){return [
   '<b>Pró-soluto</b> = VGV − entrada − financiamento (mínimo 0), mostrado no mês da venda, fora do saldo.',
     '<b>SLA da esteira</b> = relatórios de fases e de sínteses do repasse (contrato do 118). Dias em cada etapa = da entrada nela até a entrada na seguinte; a etapa atual conta até hoje. <b>Por que atrasou</b> = maior parada do processo (fase · síntese · dias).']}
 function rFontes(){
-  $('#srcs').innerHTML=Object.entries(NOMES).map(([k,[n,d]])=>{const[c,t]=origemTag(k);return `<div class="src"><div class="sh"><b>${n}</b><span class="pill ${c}">${t}</span></div><p>${d}</p><div class="n">${n0(SRC[k].rows.length)} linhas das unidades · ${esc(SRC[k].origem)}<br>atualizado em ${esc(SRC[k].em||'')}</div>${k==='t118'||k==='mov'?`<div><button class="btn sec sm" onclick="$('#file').click()">${ICON.upload}Enviar .xlsx</button></div>`:''}</div>`}).join('');
+  $('#srcs').innerHTML=Object.entries(NOMES).map(([k,[n,d]])=>{const[c,t]=origemTag(k);return `<div class="src"><div class="sh"><b>${n}</b><span class="pill ${c}">${t}</span></div><p>${d}</p><div class="n">${n0(SRC[k].rows.length)} linhas das unidades · ${esc(SRC[k].origem)}<br>atualizado em ${esc(SRC[k].em||'')}</div>${k==='t118'||k==='mov'?(ONLINE?`<div><a class="btn sec sm" href="${BC_URL}#/carga/${k==='t118'?'118':'movfin'}" target="_blank" rel="noopener">Atualizar na Base Central</a></div>`:`<div><button class="btn sec sm" onclick="$('#file').click()">${ICON.upload}Enviar .xlsx</button></div>`):''}</div>`}).join('');
   const ajs=(SNAP.aj||[]).map(a=>({...a,src:DBI?('banco'+(a.por?' · '+a.por:'')):'build (bases/ajustes_manuais.csv)'})).concat(AJL.map(a=>({...a,src:'informado no painel (só neste navegador)'})));
   $('#srcs').insertAdjacentHTML('beforeend',`<div class="src"><div class="sh"><b>Ajustes manuais</b><span class="pill up">${ajs.length}</span></div><p>Correções que prevalecem sobre o 118 e o movfin (retirada, tipo, VGV, entrada, financiamento).</p><div class="n">${ajs.map(a=>`${esc(a.ch)} · ${esc(a.campo)} ${a.campo==='retirada'?fmtD(a.valor):esc(a.valor)} · ${esc(a.src)}`).join('<br>')||'nenhum'}</div></div>`);
   $('#cdias').value=CFG.dias;$('#catr').value=CFG.atraso;$('#cbase').value=CFG.urlBase;
@@ -1149,7 +1163,7 @@ function tudo(){document.body.classList.toggle('ro',!podeEnviar());document.body
   catch(e){if(ONLINE){const m=msgErro(e);if(e.status===400||e.status===401||/sem_permissao/.test(e.message)){SES=null;sesSalva()}DBI=null;mostraGate(/sem_permissao/.test(e.message)?m:e.status===400||e.status===401?'Sua sessão expirou. Entre de novo.':m);return}
     if(e.status===400||e.status===401||/sem_permissao/.test(e.message)){SES=null;sesSalva()}else{DBI=null;toast('<b>Banco indisponível</b>Usando a fotografia deste arquivo. '+esc(msgErro(e)),'err')}}
   if(ONLINE&&!DBI){mostraGate(SES?'':'');return}
-  if(CFG.urlBase)await atualizaBase();
+  if(CFG.urlBase){await atualizaBase();if(DBI)try{await leBC()}catch(e){}}
   tudo();go((location.hash||'').slice(1)||(DBI&&DBI.eu&&DBI.eu.papel==='registro'?'reg':'fluxo'));
   const qi=new URLSearchParams(location.search).get('imprimir');if(qi)montaImpressao(qi);
   const h=await IDB.get('hist');
