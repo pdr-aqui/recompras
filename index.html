@@ -662,7 +662,7 @@ async function csv(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)thr
 async function atualizaSV(hist){
   if(!URL_ATUAL){toast('<b>Planilha atual</b>link não disponível (entre no banco).','info');return}
   const b=$('#bsv');if(b)b.disabled=true;sync(true,'atualizando planilha atual…');
-  try{const a=svRows(await csv(URL_ATUAL),['CLIENTE'],['ESTAGIOS']);SRC.atual={rows:a,em:agoraBR(),origem:'CSV publicado (ao vivo)'};await IDB.set('atual',SRC.atual)}
+  try{const a=svRows(await csv(URL_ATUAL),['CLIENTE'],['ESTAGIOS','ESTAGIO']);SRC.atual={rows:a,em:agoraBR(),origem:'CSV publicado (ao vivo)'};await IDB.set('atual',SRC.atual)}
   catch(e){toast('<b>Planilha atual</b>não atualizou ('+esc(e.message)+'). Mantida a última versão.','err')}
   if(hist){sync(true,'atualizando histórico (≈38 MB)…');
     try{const h=svRows(await csv(URL_HIST),['CLIENTES'],['ESTÁGIO DE CONTRATO']);SRC.hist={rows:h,em:agoraBR(),origem:'CSV publicado (ao vivo)'};await IDB.set('hist',SRC.hist)}
@@ -712,18 +712,18 @@ function resolve(){
   const AJ=new Map();(SNAP.aj||[]).concat(AJL).forEach(a=>AJ.set(nk(a.ch)+'|'+a.campo,a));const AGORA=Date.now();const PV=DBI&&DBI.previsoes?new Map(DBI.previsoes.filter(x=>x.data).map(x=>[nk(x.ch),{k:nk(x.ch),dt:x.data,st:x.obs||'',por:x.por,em:x.em}])):new Map(((SRC.prev||{}).rows||[]).map(x=>[x.k,x]));
   const HOJE=hoje();REF=mesDe(HOJE);
   U=SRC.base.rows.map((b,i)=>{
-    const K=nk(b.ch),old=b.ant,u={i,ch:b.ch,ant:b.ant,st:b.st,custo:b.custo,drec:b.drec||HOJE,drecSem:!b.drec,dvalBase:b.dval||'',dstat:'',fonte:'—',tipo:'ESTOQUE',cli:'',dv:'',vgv:0,ent:0,fin:0,fase:'',stt:'',ret:'',crm:'',est:'',fn:''};
+    const K=nk(b.ch),old=b.ant,u={i,ch:b.ch,ant:b.ant,st:b.st,custo:b.custo,drec:b.drec||HOJE,drecSem:!b.drec,dvalBase:b.dval||'',dstat:'',fonte:'—',tipo:'ESTOQUE',cli:'',dv:'',vgv:0,ent:0,fin:0,fase:'',sint:'',stt:'',ret:'',crm:'',est:'',fn:''};
     const t=(T.get(K)||[]);
     const q=t.filter(x=>['Normal','Quitado'].includes(x.st)&&FIN_ATIVA.test(nk(x.fn))&&!same(x.cli,old)).sort((a,b)=>a.dv<b.dv?-1:1).pop();
     const mov=(cli,crm)=>{const ms=M.get(K)||[];return (crm&&ms.find(x=>x.crm===crm))||ms.filter(x=>same(x.nome,cli)).pop()};
     if(q){Object.assign(u,{fonte:'118',cli:q.cli,dv:q.dv,vgv:q.vgv,ent:q.ent,fin:q.fin,crm:q.crm,fn:q.fn,tipo:(/^SIM/i.test(q.av)||(q.vgv>0&&q.entr!=null&&Math.abs(q.entr-q.vgv)<1))?'À VISTA':(nk(q.tv)==='DIRETO'?'DIRETO':'CEF'),entr:q.entr,avPor:/^SIM/i.test(q.av)?'VendaAVista = SIM no 118':(q.vgv>0&&q.entr!=null&&Math.abs(q.entr-q.vgv)<1)?'entrada recebida = valor da venda':''});
-      const mv=mov(q.cli,q.crm);if(mv)Object.assign(u,{fase:mv.fase,stt:mv.stt,ret:mv.ret,dstat:mv.dstat||'',dmin:mv.dmin||'',dass:mv.dass||'',dreg:mv.dreg||''})}
+      const mv=mov(q.cli,q.crm);if(mv)Object.assign(u,{fase:mv.fase,sint:sintDe(mv),stt:mv.stt,ret:mv.ret,dstat:mv.dstat||'',dmin:mv.dmin||'',dass:mv.dass||'',dreg:mv.dreg||''})}
     else{
       const a=(A.get(K)||[]).filter(x=>!same(x.cli,old)&&!/OUTRA UNIDADE|DESISTENCIA/.test(x.est)).pop();
       const h=(H.get(K)||[]).filter(x=>!same(x.cli,old)&&/^VENDA - SV - VALIDADO/.test(x.est)&&!t.some(y=>same(y.cli,x.cli))).sort((a,b)=>a.dc<b.dc?-1:1).pop();
       if(a)Object.assign(u,{fonte:'planilha atual',tipo:'ESTEIRA',cli:a.cli,dv:a.dc,vgv:a.vgv,ent:0,fin:0,entProp:a.ent,finProp:a.fin,est:a.est});
       else if(h){Object.assign(u,{fonte:'histórico',cli:h.cli,dv:h.dc,vgv:h.vgv,ent:h.ent,fin:h.fin,est:h.est,tipo:/VISTA/.test(nk(h.tv))?'À VISTA':(/DIRETO/.test(nk(h.tv))?'DIRETO':'CEF')});
-        const mv=mov(h.cli,'');if(mv)Object.assign(u,{fase:mv.fase,stt:mv.stt,ret:mv.ret,dstat:mv.dstat||'',dmin:mv.dmin||'',dass:mv.dass||'',dreg:mv.dreg||''})}
+        const mv=mov(h.cli,'');if(mv)Object.assign(u,{fase:mv.fase,sint:sintDe(mv),stt:mv.stt,ret:mv.ret,dstat:mv.dstat||'',dmin:mv.dmin||'',dass:mv.dass||'',dreg:mv.dreg||''})}
       else{const SG=(SNAP.sug||{}).map||{},ES=(SNAP.est||{}).map||{},e=ES[K];if(e)u.estoqueSt=e.st;
         if(SG[K]){u.vgv=SG[K];u.vgvRef='VGV sugerido (lista)'}
         else if(e&&e.tab>0){u.vgv=e.tab;u.vgvRef='preço de tabela (planilha de estoque)'}
@@ -870,7 +870,7 @@ function rFases(){
   for(const t of TIPOS){const a=U.filter(u=>u.tipo===t),v=a.reduce((s,u)=>s+u.vgv,0);
     h+=`<tr class="hov" onclick="lista('${t}',U.filter(u=>u.tipo==='${t}'))"><td class="l">${badge(t)}</td><td>${n0(a.length)}</td><td>${pct(a.length,n)}</td><td><div class="trk"><i style="width:${mx?a.length/mx*100:0}%"></i></div></td><td>${n0(v)}</td><td>${pct(v,tv)}</td></tr>`}
   $('#fases').innerHTML=h+`<tr class="tot"><td class="l">Total</td><td>${n0(n)}</td><td>100%</td><td></td><td>${n0(tv)}</td><td>100%</td></tr></tbody>`;}
-const UCOLS=[['Unidade','ch','l'],['Cliente antigo','ant','l'],['Tipo','tipo','c'],['Fonte','fonte','c'],['Cliente novo','cli','l'],['Estágio planilha','estSV','l'],['Venda','dv','c'],['VGV','vgv'],['Entrada','ent'],['Financ.','fin'],['Pró-soluto','ps'],['Fase movfin','fase','l'],['Retirada','ret','c'],['Validação','dval','c'],['Validação + dias','proj','c'],['Mês receb.','mrec','c'],['Parado em','parTxt','l'],['Prev. total custas','custo'],['Recompra','drec','c']];
+const UCOLS=[['Unidade','ch','l'],['Cliente antigo','ant','l'],['Tipo','tipo','c'],['Fonte','fonte','c'],['Cliente novo','cli','l'],['Estágio planilha','estSV','l'],['Venda','dv','c'],['VGV','vgv'],['Entrada','ent'],['Financ.','fin'],['Pró-soluto','ps'],['Fase movfin','fase','l'],['Síntese movfin','sint','l'],['Retirada','ret','c'],['Validação','dval','c'],['Validação + dias','proj','c'],['Mês receb.','mrec','c'],['Parado em','parTxt','l'],['Prev. total custas','custo'],['Recompra','drec','c']];
 const UHEAD=(extra)=>`<thead><tr>${UCOLS.map(([n,_,a])=>`<th class="${a==='l'?'l':''}">${n}</th>`).join('')}${extra?`<th>${extra}</th>`:''}</tr></thead>`;
 function linha(u,extra,txt){return `<tr class="hov" onclick="ficha(${u.i})">${UCOLS.map(([_,k,a])=>{let v=u[k];
   if(k==='tipo')v=badge(v);else if(k==='ch')v=`<b>${esc(v)}</b>`+(u.retAj||u.valAj?' <span class="badge b-ESTEIRA" title="'+esc(u.retAj||u.valAj)+'">ajuste</span>':'');else if(['dv','ret','drec','proj','dval'].includes(k))v=fmtD(v);else if(k==='mrec')v=v?fmtM(v)+(u.atrasada?' <span class="badge b-at">atrasada</span>':''):'';else if(typeof v==='number')v=`<span class="${cls(v)}">${n0(v)}</span>`;else v=esc(v);
@@ -987,9 +987,12 @@ function aoaFluxo(){const cols=fluxoCols();const H=['Linha','Regra',...cols.map(
   let ac=0;out.push(['Saldo do mês','',...cols.map(m=>Math.round(salM(m))),Math.round(cols.reduce((s,m)=>s+salM(m),0))]);
   out.push(['Saldo acumulado','',...cols.map(m=>m===''?'':Math.round(ac+=salM(m))),'']);
   out.push(['Pró-soluto (informativo)','fora do saldo',...cols.map(m=>Math.round(soma(F.C.ps[m]))),Math.round(totL('ps'))]);return out}
+const sintDe=m=>{const f=String(m.fase||'').trim(),t=String(m.stt||'').trim();if(!t||!f)return '';return t.toUpperCase().startsWith(f.toUpperCase())?t.slice(f.length).replace(/^\s*[-–]\s*/,'').trim():''};
 function aoaUnid(list){return [UCOLS.map(c=>c[0]).concat(['Por que atrasou',...MACRO.map(m=>'SLA '+m[0]+' (dias)')]),...list.map(u=>UCOLS.map(([_,k])=>{const v=u[k];if(['dv','ret','drec','proj','dval'].includes(k))return fmtD(v);if(k==='mrec')return v?fmtM(v)+(u.atrasada?' (atrasada)':''):'';return typeof v==='number'?r2(v):(v??'')}).concat([u.atrasada?`+${u.diasAtraso} d · ${u.motivo}`:'',...MACRO.map(m=>u.sla&&u.sla.et[m[0]]!=null?Math.round(u.sla.et[m[0]]):'')]))]}
 function aoaRetFase(){const ag=agRet(),m=new Map();ag.forEach(u=>{const k=u.fase||'(sem processo no movfin)';if(!m.has(k))m.set(k,[]);m.get(k).push(u)});
   return [['Fase no movfin','Unidades','%','Financiamento','Atrasadas'],...[...m].sort((a,b)=>b[1].length-a[1].length).map(([k,a])=>[k,a.length,pct(a.length,ag.length),Math.round(a.reduce((s,u)=>s+u.fin,0)),a.filter(u=>u.atrasada).length])]}
+function aoaRetFaseSint(){const ag=agRet(),m=new Map();ag.forEach(u=>{const k=(u.fase||'(sem processo no movfin)')+'||'+(u.sint||'');if(!m.has(k))m.set(k,[]);m.get(k).push(u)});
+  return [['Fase no movfin','Síntese no movfin','Unidades','%','Financiamento','Atrasadas'],...[...m].sort((a,b)=>b[1].length-a[1].length).map(([k,a])=>{const [f,si]=k.split('||');return [f,si,a.length,pct(a.length,ag.length),Math.round(a.reduce((s,u)=>s+u.fin,0)),a.filter(u=>u.atrasada).length]})]}
 function aoaComp(){const out=[['Linha','Mês','Unidade','Cliente antigo','Tipo','Fonte','Valor']];const nm=id=>(LINHAS.find(l=>l.id===id)||{nm:'Pró-soluto (informativo)'}).nm;
   for(const[id,o]of Object.entries(F.C))for(const[m,a]of Object.entries(o))for(const x of a)out.push([nm(id),fmtM(m),x.u.ch,x.u.ant,x.u.tipo,x.u.fonte,r2(x.v)]);return out}
 const aoaRegras=()=>[['Regras do cálculo'],...regrasTxt().map(t=>[t.replace(/<[^>]+>/g,'')])];
@@ -997,7 +1000,7 @@ const aoaFontes=()=>[['Fonte','O que dá','Linhas das unidades','Origem','Atuali
 function planilhas(rep,o){
   if(rep==='fluxo')return [['Fluxo',aoaFluxo()]];
   if(rep==='unid')return [['Unidades',aoaUnid(o.filtrado?filtroUnid():U)]];
-  if(rep==='ret')return [['Aguardando retirada',aoaUnid(agRet().slice().sort((a,b)=>a.dv<b.dv?-1:1))],['Por fase',aoaRetFase()]];
+  if(rep==='ret')return [['Aguardando retirada',aoaUnid(agRet().slice().sort((a,b)=>a.dv<b.dv?-1:1))],['Por fase',aoaRetFase()],['Por fase e síntese',aoaRetFaseSint()]];
   if(rep==='comp')return [['Composição',aoaComp()]];
   return [['Fluxo',aoaFluxo()],['Unidades',aoaUnid(U)],['Aguardando retirada',aoaUnid(agRet())],['Composição',aoaComp()],['Regras',aoaRegras()],['Fontes',aoaFontes()]]}
 function toCSV(aoa){return '﻿'+aoa.map(r=>r.map(v=>{if(typeof v==='number')return String(v).replace('.',',');v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
